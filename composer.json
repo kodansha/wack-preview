@@ -10,16 +10,12 @@
     {
       "name": "KODANSHAtech LLC.",
       "homepage": "https://github.com/kodansha"
-    },
-    {
-      "name": "Hirofumi Wakasugi",
-      "homepage": "https://github.com/5t111111"
     }
   ],
   "homepage": "https://github.com/kodansha/wack-preview",
   "license": "GPL-3.0-or-later",
   "require": {
-    "php": ">=8.2",
+    "php": ">=8.3",
     "firebase/php-jwt": "^7.0"
   },
   "require-dev": {
