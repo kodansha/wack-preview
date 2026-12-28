@@ -105,7 +105,7 @@ final class AdminMenu
                 $settings_option = get_option('wack_preview_settings');
                 $frontend_base_url = $settings_option['frontend_base_url'] ?? '';
                 ?>
-                <input type="text" name="wack_preview_settings[frontend_base_url]" value="<?php echo $frontend_base_url; ?>">
+                <input type="text" name="wack_preview_settings[frontend_base_url]" value="<?php echo esc_attr($frontend_base_url); ?>">
                 <p>Enter the base URL of your frontend to preview posts (e.g. <code>https://frontend.example.com</code>).</p>
                 <?php
             },
@@ -145,8 +145,9 @@ final class AdminMenu
                     <?php
                 } else {
                     ?>
-                    <input type="text" name="wack_preview_settings[preview_token][secret_key]" value="<?php echo $secret_key; ?>">
+                    <input type="text" name="wack_preview_settings[preview_token][secret_key]" value="<?php echo esc_attr($secret_key); ?>">
                     <p>The secret key used to sign the preview token. Please keep this key secret.</p>
+                    <p class="description">At least <?php echo (int) TokenManager::MIN_KEY_LENGTH; ?> bytes are required. Preview links are not rewritten until a valid key is set.</p>
                     <?php
                 }
             },
@@ -162,7 +163,7 @@ final class AdminMenu
                 $settings_option = get_option('wack_preview_settings');
                 $expiry_time = $settings_option['preview_token']['expiry_time'] ?? '';
                 ?>
-                <input type="text" id="expiry_time" name="wack_preview_settings[preview_token][expiry_time]" value="<?php echo $expiry_time; ?>">
+                <input type="text" id="expiry_time" name="wack_preview_settings[preview_token][expiry_time]" value="<?php echo esc_attr($expiry_time); ?>">
                 <p>The expiry time of the preview token in seconds (e.g. <code>3600</code>). Changing this expiry time will not affect preview tokens that have already been issued.</p>
                 <?php
             },
@@ -193,14 +194,14 @@ final class AdminMenu
         foreach ($post_types as $post_type) {
             add_settings_field(
                 'path_mappings_publish_' . $post_type->name,
-                $post_type->label . ' (Published)',
+                esc_html($post_type->label) . ' (Published)',
                 function () use ($post_type) {
                     $settings_option = get_option('wack_preview_settings');
                     $path_mappings = $settings_option['path_mappings'] ?? [];
                     $path_mapping = $path_mappings[$post_type->name] ?? [];
                     $path_mapping_publish = $path_mapping['publish'] ?? '';
                     ?>
-                    <input type="text" name="wack_preview_settings[path_mappings][<?php echo $post_type->name; ?>][publish]" value="<?php echo $path_mapping_publish; ?>">
+                    <input type="text" name="wack_preview_settings[path_mappings][<?php echo esc_attr($post_type->name); ?>][publish]" value="<?php echo esc_attr($path_mapping_publish); ?>">
                     <?php
                 },
                 'wack-preview-settings-page',
@@ -209,14 +210,14 @@ final class AdminMenu
 
             add_settings_field(
                 'path_mappings_preview_' . $post_type->name,
-                $post_type->label . ' (Preview)',
+                esc_html($post_type->label) . ' (Preview)',
                 function () use ($post_type) {
                     $settings_option = get_option('wack_preview_settings');
                     $path_mappings = $settings_option['path_mappings'] ?? [];
                     $path_mapping = $path_mappings[$post_type->name] ?? [];
                     $path_mapping_preview = $path_mapping['preview'] ?? '';
                     ?>
-                    <input type="text" name="wack_preview_settings[path_mappings][<?php echo $post_type->name; ?>][preview]" value="<?php echo $path_mapping_preview; ?>">
+                    <input type="text" name="wack_preview_settings[path_mappings][<?php echo esc_attr($post_type->name); ?>][preview]" value="<?php echo esc_attr($path_mapping_preview); ?>">
                     <?php
                 },
                 'wack-preview-settings-page',
@@ -257,6 +258,8 @@ final class AdminMenu
     /**
      * Sanitize the options passed in
      *
+     * - Validate the frontend base URL and the secret key
+     * - Strip tags from the path mappings
      * - Convert string value in $options[preview_token][expiry_time] to integer
      */
     public function optionsSanitizeCallback($options): ?array
@@ -269,6 +272,16 @@ final class AdminMenu
             if (filter_var($frontend_base_url, FILTER_VALIDATE_URL) === false || (!str_starts_with($frontend_base_url, 'http://')
                 && strpos($frontend_base_url, 'https://') !== 0)) {
                 $errors[] = 'Frontend URL: Frontend Base URL must be a valid URL starting with http:// or https://.';
+            } else {
+                $options['frontend_base_url'] = esc_url_raw($frontend_base_url);
+            }
+        }
+
+        // Check if the secret key is long enough to sign tokens (an empty value means that it is not set)
+        if (isset($options['preview_token']['secret_key'])) {
+            $secret_key = $options['preview_token']['secret_key'];
+            if (!is_string($secret_key) || ($secret_key !== '' && strlen($secret_key) < TokenManager::MIN_KEY_LENGTH)) {
+                $errors[] = sprintf('Preview Token: Secret Key must be at least %d bytes.', TokenManager::MIN_KEY_LENGTH);
             }
         }
 
@@ -281,6 +294,17 @@ final class AdminMenu
             } else {
                 $errors[] = 'Preview Token: Expiry Time must be a positive integer.';
             }
+        }
+
+        // Strip tags from the paths
+        // Note that sanitize_text_field() cannot be used, because it removes percent-encoded characters
+        if (isset($options['path_mappings'])) {
+            $path_mappings = is_array($options['path_mappings']) ? $options['path_mappings'] : [];
+            foreach ($path_mappings as $post_type => $paths) {
+                $paths = array_filter(is_array($paths) ? $paths : [], 'is_string');
+                $path_mappings[$post_type] = array_map(fn($path) => trim(wp_strip_all_tags($path)), $paths);
+            }
+            $options['path_mappings'] = $path_mappings;
         }
 
         // Advanced settings - disable permalink rewrite option

@@ -3,9 +3,7 @@
 namespace WackPreview;
 
 use WP_Post;
-use Exception;
 use Firebase\JWT\JWT;
-use Firebase\JWT\Key;
 
 /**
  * Class TokenManager
@@ -14,6 +12,11 @@ use Firebase\JWT\Key;
  */
 final class TokenManager
 {
+    /**
+     * Minimum key length in bytes for HS256, required by firebase/php-jwt
+     */
+    public const MIN_KEY_LENGTH = 32;
+
     private string $key;
     private int $expiry_time;
     private string $issuer = 'wack-preview';
@@ -22,6 +25,14 @@ final class TokenManager
     {
         $this->key = PluginSettings::get()->jwtSecretKey();
         $this->expiry_time = PluginSettings::get()->jwtExpiryTime();
+    }
+
+    /**
+     * Whether the secret key is configured and long enough to sign tokens
+     */
+    public function hasValidKey(): bool
+    {
+        return strlen($this->key) >= self::MIN_KEY_LENGTH;
     }
 
     /**
@@ -63,22 +74,5 @@ final class TokenManager
         ];
 
         return JWT::encode($payload, $this->key, 'HS256');
-    }
-
-    /**
-     * Verify a JWT token
-     *
-     * @param string $token
-     *
-     * @return bool
-     */
-    public function verifyToken(string $token): bool
-    {
-        try {
-            JWT::decode($token, new Key($this->key, 'HS256'));
-            return true;
-        } catch (Exception $e) {
-            return false;
-        }
     }
 }

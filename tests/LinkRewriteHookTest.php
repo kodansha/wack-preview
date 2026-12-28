@@ -382,4 +382,35 @@ final class LinkRewriteHookTest extends WP_Mock\Tools\TestCase
 
         $this->assertSame('https://frontend.example.com/post/123', $result->data['link']);
     }
+
+    //==========================================================================
+    // invalid secret key
+    //==========================================================================
+
+    // phpcs:ignore
+    public function test_rewritePreviewLink_returns_original_when_secret_key_is_invalid(): void
+    {
+        $log = tempnam(sys_get_temp_dir(), 'wack-preview');
+        $original = (string) ini_set('error_log', $log);
+
+        try {
+            // null is the value of an undefined environment variable
+            foreach ([null, '', 'too-short'] as $secret_key) {
+                file_put_contents($log, '');
+                $this->mockSettings([
+                    'frontend_base_url' => 'https://frontend.example.com',
+                    'preview_token' => ['secret_key' => $secret_key],
+                    'path_mappings' => ['post' => ['preview' => '/preview/%id%']],
+                ]);
+
+                $link = 'https://wordpress.example.com/?p=123&preview=true';
+                $this->assertSame($link, (new LinkRewriteHook())->rewritePreviewLink($link, $this->createPost(123)));
+                $this->assertStringContainsString('secret key', file_get_contents($log));
+                Mockery::close();
+            }
+        } finally {
+            ini_set('error_log', $original);
+            unlink($log);
+        }
+    }
 }

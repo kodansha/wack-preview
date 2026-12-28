@@ -54,7 +54,8 @@ define('WACK_PREVIEW_SETTINGS', [
     // Preview token settings
     'preview_token' => [
         // Secret key for Token generation
-        'secret_key' => 'THIS_IS_A_SECRET_KEY',
+        // Do not write the key directly in the code
+        'secret_key' => getenv('WACK_PREVIEW_SECRET_KEY'),
         // Expiry time of token (seconds)
         'expiry_time' => 60 * 60 * 24
     ],
@@ -77,7 +78,7 @@ define('WACK_PREVIEW_SETTINGS', [
             'publish' => '/news/%slug%',
             // You can set a preview path including query string
             // query strings will be merged with "preview_token" and "preview"
-            'preview' => '/news/preview?slug=%slug%'
+            'preview' => '/news/preview?id=%id%'
         ],
     ],
 ]);
@@ -93,9 +94,9 @@ define('WACK_PREVIEW_SETTINGS', [
 
 > [!NOTE]
 > The secret_key is used to sign tokens with HMAC-SHA256 (HS256). A minimum
-> length of 32 bytes is required. Using a shorter key will result in a fatal
-> error at runtime. Generate a sufficiently long random value with a command
-> such as `openssl rand -hex 32`.
+> length of 32 bytes is required. If the key is not set or shorter, preview links
+> are not rewritten and an error is logged. Generate a sufficiently long random
+> value with a command such as `openssl rand -hex 32`.
 
 > [!NOTE]
 > On multisite WordPress installations, the WACK_PREVIEW_SETTINGS constant does
@@ -132,19 +133,31 @@ The preview token is a JWT token that contains the following payload:
 }
 ```
 
-This means that the frontend application can verify the token is valid for the
-specified post by checking the `sub` field.
+### Verifying the token
 
-## API
+The frontend application is responsible for verifying the token. It must check
+all of the following before displaying unpublished content:
 
-### `wack_preview_verify_token`
+- The signature, with the same secret key (HS256)
+- The expiry time (`exp`)
+- `iss` is `wack-preview`
+- `sub` matches the post to be displayed
 
-```text
-function wack_preview_verify_token(string $preview_token): bool
-```
+> [!IMPORTANT]
+> Do not omit the check of `sub`. Otherwise, a token issued for one post is also
+> accepted for any other post.
 
-This is a utility function provided as a convenient API. It can be used in
-WordPress themes to verify preview tokens and control access to unpublished
-posts.
-
-It returns `true` if the token is valid, `false` otherwise.
+> [!WARNING]
+> Use `%id%` rather than `%slug%` in the path mappings for previews.
+>
+> With `%slug%`, `sub` is the post slug, which does not always identify a single
+> post:
+>
+> - WordPress does not ensure that the slugs of drafts and pending posts are
+>   unique, and posts of different post types can also have the same slug.
+> - A token issued for one post is therefore also accepted for any other post with
+>   the same slug. For example, a user who can create drafts could set the slug of
+>   someone else's draft on their own draft, and use its token to view the other
+>   one.
+> - The frontend application may also display the wrong post when it looks up a
+>   draft by slug.

@@ -388,7 +388,7 @@ final class PluginSettingsTest extends WP_Mock\Tools\TestCase
 
         $instance = PluginSettings::get();
 
-        $this->assertSame('THIS_IS_A_DEFAULT_SECRET_KEY', $instance->jwtSecretKey());
+        $this->assertSame('', $instance->jwtSecretKey());
         $this->assertSame(604800, $instance->jwtExpiryTime());
     }
 

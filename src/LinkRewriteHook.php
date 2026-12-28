@@ -57,6 +57,8 @@ final class LinkRewriteHook
      * back to the 'publish' path mapping (if configured), appending the preview
      * token as a query parameter.
      *
+     * If the secret key is not valid, the original link is returned as no token can be issued.
+     *
      * @param string $preview_link
      * @param WP_Post $post
      *
@@ -72,7 +74,17 @@ final class LinkRewriteHook
             return $preview_link;
         }
 
-        return $this->generatePreviewUrl($path, $post);
+        $token_manager = new TokenManager();
+
+        if (!$token_manager->hasValidKey()) {
+            Utility::errorLog(sprintf(
+                'WACK Preview Error: Preview links are not rewritten because the secret key is not set or shorter than %d bytes.',
+                TokenManager::MIN_KEY_LENGTH,
+            ));
+            return $preview_link;
+        }
+
+        return $this->generatePreviewUrl($path, $post, $token_manager);
     }
 
     /**
@@ -95,16 +107,16 @@ final class LinkRewriteHook
      *
      * @param string  $frontend_path
      * @param WP_Post $post
+     * @param TokenManager $token_manager
      *
      * @return string
      */
-    private function generatePreviewUrl(string $frontend_path, WP_Post $post): string
+    private function generatePreviewUrl(string $frontend_path, WP_Post $post, TokenManager $token_manager): string
     {
         // Determine post ID or slug, depending on the path includes %id% or %slug%
         $type = str_contains($frontend_path, '%slug%') ? 'slug' : 'id';
 
         // Generate a JWT token
-        $token_manager = new TokenManager();
         $token = $token_manager->generateToken($post, $type);
 
         // Replace placeholder with an actual post id or slug
