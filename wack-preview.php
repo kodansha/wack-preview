@@ -4,7 +4,7 @@
  * Plugin Name: WACK Preview
  * Plugin URI: https://github.com/kodansha/wack-preview
  * Description: Helpers to make it possible to preview posts on frontend.
- * Version: 0.3.1
+ * Version: 0.4.0
  * Author: KODANSHAtech LLC.
  * Author URI: https://github.com/kodansha
  * License: GPLv3 or later
@@ -19,29 +19,6 @@ if (!defined('ABSPATH') || !defined('WPINC')) {
 // Autoloader
 if (is_readable(__DIR__ . '/vendor/autoload.php')) {
     require_once __DIR__ . '/vendor/autoload.php';
-}
-
-/**
- * Verify preview token
- *
- * This is a utility function provided as a convenient API.
- * It can be used in WordPress themes to verify preview tokens and control access to unpublished posts.
- *
- * @param string $preview_token The token string (JWT) to verify
- *
- * @return bool Returns true if the token is valid, false otherwise
- *
- * @example
- * if (wack_preview_verify_token($token)) {
- *     // Allow preview access
- * } else {
- *     // Deny preview access
- * }
- */
-function wack_preview_verify_token(string $preview_token): bool
-{
-    $token_manager = new WackPreview\TokenManager();
-    return $token_manager->verifyToken($preview_token);
 }
 
 /**

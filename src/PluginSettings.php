@@ -37,7 +37,7 @@ final class PluginSettings
     /**
      * Get the JWT secret key
      *
-     * @return string JWT secret key
+     * @return string JWT secret key, an empty string if not set
      */
     public function jwtSecretKey(): string
     {
@@ -147,15 +147,17 @@ final class PluginSettings
      */
     public static function getPreviewToken(): array
     {
-        $preview_token = self::getPreviewTokenFromDatabase() ?? [];
-        $preview_token_from_constant = self::getPreviewTokenFromConstant() ?? [];
+        // Null values (e.g. from an undefined environment variable) are treated as not set
+        $is_set = fn($value) => !is_null($value);
+        $preview_token = array_filter(self::getPreviewTokenFromDatabase() ?? [], $is_set);
+        $preview_token_from_constant = array_filter(self::getPreviewTokenFromConstant() ?? [], $is_set);
         $preview_token = array_merge(
             $preview_token,
             $preview_token_from_constant,
         );
 
         return array_merge([
-            'secret_key' => 'THIS_IS_A_DEFAULT_SECRET_KEY', // default to this value
+            'secret_key' => '', // no default value, as a publicly known key allows anyone to forge tokens
             'expiry_time' => 60 * 60 * 24 * 7, // default to 1 week
         ], $preview_token);
     }

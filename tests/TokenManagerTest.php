@@ -19,13 +19,13 @@ final class TokenManagerTest extends WP_Mock\Tools\TestCase
     /**
      * TokenManager 用の PluginSettings をモックするヘルパー
      */
-    private function mockPluginSettings(): void
+    private function mockPluginSettings(string $secret_key = self::TEST_SECRET_KEY): void
     {
         $mock = Mockery::mock('overload:' . Constants::class)->makePartial();
         $mock->shouldReceive('settingsConstant')
             ->andReturn([
                 'preview_token' => [
-                    'secret_key' => self::TEST_SECRET_KEY,
+                    'secret_key' => $secret_key,
                     'expiry_time' => self::TEST_EXPIRY_TIME,
                 ],
             ]);
@@ -118,67 +118,18 @@ final class TokenManagerTest extends WP_Mock\Tools\TestCase
     }
 
     //==========================================================================
-    // verifyToken
+    // hasValidKey
     //==========================================================================
 
     // phpcs:ignore
-    public function test_verifyToken_returns_true_for_valid_token(): void
+    public function test_hasValidKey(): void
     {
-        $this->mockPluginSettings();
-        $post = $this->createPost(123, 'my-slug');
+        $expected = ['' => false, str_repeat('k', 31) => false, str_repeat('k', 32) => true];
 
-        $manager = new TokenManager();
-        $token = $manager->generateToken($post, 'id');
-
-        $this->assertTrue($manager->verifyToken($token));
-    }
-
-    // phpcs:ignore
-    public function test_verifyToken_returns_false_for_invalid_token(): void
-    {
-        $this->mockPluginSettings();
-
-        $manager = new TokenManager();
-
-        $this->assertFalse($manager->verifyToken('this-is-not-a-valid-jwt'));
-    }
-
-    // phpcs:ignore
-    public function test_verifyToken_returns_false_for_expired_token(): void
-    {
-        $this->mockPluginSettings();
-
-        // 1 時間前に期限切れになるトークンを手動で生成
-        $expired_payload = [
-            'sub' => 123,
-            'iss' => 'wack-preview',
-            'iat' => time() - 7200,
-            'exp' => time() - 3600,
-        ];
-        $expired_token = JWT::encode($expired_payload, self::TEST_SECRET_KEY, 'HS256');
-
-        $manager = new TokenManager();
-
-        $this->assertFalse($manager->verifyToken($expired_token));
-    }
-
-    // phpcs:ignore
-    public function test_verifyToken_returns_false_for_token_signed_with_wrong_key(): void
-    {
-        $this->mockPluginSettings();
-
-        // 異なる秘密鍵で署名されたトークンを生成
-        $payload = [
-            'sub' => 123,
-            'iss' => 'wack-preview',
-            'iat' => time(),
-            'exp' => time() + 3600,
-        ];
-        // 32 バイト以上の別の鍵で署名する
-        $token_with_wrong_key = JWT::encode($payload, 'wrong-secret-key-that-is-long-!!!', 'HS256');
-
-        $manager = new TokenManager();
-
-        $this->assertFalse($manager->verifyToken($token_with_wrong_key));
+        foreach ($expected as $key => $is_valid) {
+            $this->mockPluginSettings($key);
+            $this->assertSame($is_valid, (new TokenManager())->hasValidKey());
+            Mockery::close();
+        }
     }
 }
