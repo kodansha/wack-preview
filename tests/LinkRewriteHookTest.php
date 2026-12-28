@@ -2,15 +2,20 @@
 
 namespace WackPreviewTest;
 
+use Firebase\JWT\JWT;
+use Firebase\JWT\Key;
 use Mockery;
 use WP_Mock;
 use WP_Post;
 use WP_REST_Response;
 use WackPreview\Constants;
 use WackPreview\LinkRewriteHook;
+use WackPreview\TokenManager;
 
 final class LinkRewriteHookTest extends WP_Mock\Tools\TestCase
 {
+    private const TEST_SECRET_KEY = 'test-secret-key-for-unit-tests-!!';
+
     /**
      * WP_Post インスタンスを作成するヘルパー
      */
@@ -309,6 +314,58 @@ final class LinkRewriteHookTest extends WP_Mock\Tools\TestCase
         // スラッグが空の場合は %slug% を投稿 ID に置換したプレビュー URL を生成する
         $this->assertStringStartsWith(
             'https://frontend.example.com/news/preview/789?preview=true&preview_token=',
+            $result,
+        );
+    }
+
+    // phpcs:ignore
+    public function test_rewritePreviewLink_issues_token_with_post_id_for_any_path(): void
+    {
+        // パスの形式とスラッグの有無にかかわらず、トークンの sub は投稿 ID になる
+        $cases = [
+            ['/news/%id%', 'my-slug', '/news/456'],
+            ['/news/%slug%', 'my-slug', '/news/my-slug'],
+            ['/news/%slug%', '123', '/news/123'],
+            ['/news/%slug%', '', '/news/456'],
+            ['/news/%id%/%slug%', 'my-slug', '/news/456/my-slug'],
+            ['/news?slug=%slug%', 'my-slug', '/news'],
+        ];
+
+        foreach ($cases as [$path, $post_name, $expected_path]) {
+            foreach (['preview', 'publish'] as $type) {
+                $this->mockSettings([
+                    'frontend_base_url' => 'https://frontend.example.com',
+                    'preview_token' => ['secret_key' => self::TEST_SECRET_KEY],
+                    'path_mappings' => ['news' => [$type => $path]],
+                ]);
+                $post = $this->createPost(456, $post_name, 'news', 'draft');
+
+                $url = (new LinkRewriteHook())->rewritePreviewLink('https://wordpress.example.com/?p=456', $post);
+                parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+                $payload = JWT::decode($query['preview_token'], new Key(self::TEST_SECRET_KEY, 'HS256'));
+
+                $this->assertSame($expected_path, parse_url($url, PHP_URL_PATH));
+                $this->assertSame('true', $query['preview']);
+                $this->assertSame(456, $payload->sub);
+                $this->assertTrue((new TokenManager())->verifyToken($query['preview_token'], $post));
+                Mockery::close();
+            }
+        }
+    }
+
+    // phpcs:ignore
+    public function test_rewritePreviewLink_keeps_query_string_of_path(): void
+    {
+        $this->mockSettings([
+            'frontend_base_url' => 'https://frontend.example.com',
+            'preview_token' => ['secret_key' => self::TEST_SECRET_KEY],
+            'path_mappings' => ['news' => ['preview' => '/news/preview?id=%id%']],
+        ]);
+
+        $result = (new LinkRewriteHook())->rewritePreviewLink('', $this->createPost(456, 'my-slug', 'news'));
+
+        $this->assertStringStartsWith(
+            'https://frontend.example.com/news/preview?id=456&preview=true&preview_token=',
             $result,
         );
     }

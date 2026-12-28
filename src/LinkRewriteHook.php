@@ -113,11 +113,8 @@ final class LinkRewriteHook
      */
     private function generatePreviewUrl(string $frontend_path, WP_Post $post, TokenManager $token_manager): string
     {
-        // Determine post ID or slug, depending on the path includes %id% or %slug%
-        $type = str_contains($frontend_path, '%slug%') ? 'slug' : 'id';
-
         // Generate a JWT token
-        $token = $token_manager->generateToken($post, $type);
+        $token = $token_manager->generateToken($post);
 
         // Replace placeholder with an actual post id or slug
         $replaced_path = $this->replacePlaceholder($frontend_path, $post);

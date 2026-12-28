@@ -2,8 +2,10 @@
 
 namespace WackPreview;
 
+use Throwable;
 use WP_Post;
 use Firebase\JWT\JWT;
+use Firebase\JWT\Key;
 
 /**
  * Class TokenManager
@@ -36,12 +38,12 @@ final class TokenManager
     }
 
     /**
-     * Generate a preview token (JWT) which includes post ID or slug
+     * Generate a preview token (JWT) which includes the post ID
      *
      * JWT payload example:
      * {
-     *   // Post ID (or post slug if "%slug%" template is set in the path mappings)
-     *   // Note: If the post does not have the slug, it will fallback to the post ID even if the "%slug%" template is set.
+     *   // Post ID (always the ID, even if the "%slug%" template is set in the path mappings,
+     *   // as a slug does not always identify a single post)
      *   "sub": 123,
      *   // Issuer (always set to `wack-preview`)
      *   "iss": "wack-preview",
@@ -52,27 +54,49 @@ final class TokenManager
      * }
      *
      * @param WP_Post $post
-     * @param string $type 'id' or 'slug'
      *
      * @return string
      */
-    public function generateToken(WP_Post $post, string $type): string
+    public function generateToken(WP_Post $post): string
     {
-        $subject = $post->ID;
-
-        // Fallback to ID if the post slug is empty even if the type is 'slug'.
-        if ($type === 'slug' && !empty($post->post_name)) {
-            $subject = $post->post_name;
-        }
-
         $time = time();
         $payload = [
-            'sub' => $subject,
+            'sub' => (int) $post->ID,
             'iss' => $this->issuer,
             'iat' => $time,
             'exp' => $time + $this->expiry_time,
         ];
 
         return JWT::encode($payload, $this->key, 'HS256');
+    }
+
+    /**
+     * Verify that a preview token (JWT) is valid and was issued for the given post
+     *
+     * @param string $token
+     * @param WP_Post $post The post to be displayed
+     *
+     * @return bool
+     */
+    public function verifyToken(string $token, WP_Post $post): bool
+    {
+        if (!$this->hasValidKey()) {
+            return false;
+        }
+
+        try {
+            $payload = JWT::decode($token, new Key($this->key, 'HS256'));
+        } catch (Throwable) {
+            // Not only Exception, as a malformed header can also cause a TypeError
+            return false;
+        }
+
+        // JWT::decode() accepts tokens without "exp", so its existence must be checked here
+        if (!isset($payload->exp) || ($payload->iss ?? null) !== $this->issuer) {
+            return false;
+        }
+
+        // Compare strictly, as a string "sub" is a slug in the tokens issued by older versions
+        return ($payload->sub ?? null) === (int) $post->ID;
     }
 }
