@@ -118,7 +118,11 @@ final class TokenManagerTest extends WP_Mock\Tools\TestCase
             'exp' => time() + 3600,
         ], $claims);
 
-        return JWT::encode(array_filter($payload, fn($value) => !is_null($value)), $key, 'HS256');
+        // JWT::encode() は不正なクレームを拒否する場合があるため、直接署名する
+        $claims_json = (string) json_encode(array_filter($payload, fn($value) => !is_null($value)));
+        $signing_input = JWT::urlsafeB64Encode('{"typ":"JWT","alg":"HS256"}') . '.' . JWT::urlsafeB64Encode($claims_json);
+
+        return $signing_input . '.' . JWT::urlsafeB64Encode(hash_hmac('sha256', $signing_input, $key, true));
     }
 
     // phpcs:ignore
